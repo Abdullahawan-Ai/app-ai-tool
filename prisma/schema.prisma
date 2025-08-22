@@ -1,0 +1,389 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User and Organization Management
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  avatar        String?
+  role          UserRole  @default(CREATOR)
+  organizationId String?
+  organization  Organization? @relation(fields: [organizationId], references: [id])
+  locale        String    @default("en")
+  timezone      String    @default("UTC")
+  preferences   Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  ideas         Idea[]
+  scripts       Script[]
+  captions      Caption[]
+  comments      Comment[]
+  auditLogs     AuditLog[]
+  posts         Post[]
+  connections   Connection[]
+
+  @@map("users")
+}
+
+model Organization {
+  id            String    @id @default(cuid())
+  name          String
+  slug          String    @unique
+  plan          PlanType  @default(FREE)
+  region        String    @default("us-east-1")
+  settings      Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  users         User[]
+  ideas         Idea[]
+  calendarEvents CalendarEvent[]
+  posts         Post[]
+  analyticsSnapshots AnalyticsSnapshot[]
+  competitors   Competitor[]
+  assets        Asset[]
+  brandKits     BrandKit[]
+  auditLogs     AuditLog[]
+
+  @@map("organizations")
+}
+
+// Content Management
+model Idea {
+  id            String    @id @default(cuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  title         String
+  description   String?
+  niche         String
+  platform      Platform
+  status        IdeaStatus @default(BACKLOG)
+  scoreVirality Float?
+  scoreNovelty  Float?
+  scoreAudienceFit Float?
+  scoreDifficulty Float?
+  jsonPayload   Json?
+  tags          String[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  scripts       Script[]
+  captions      Caption[]
+  calendarEvents CalendarEvent[]
+  posts         Post[]
+  comments      Comment[]
+
+  @@map("ideas")
+}
+
+model Script {
+  id            String    @id @default(cuid())
+  ideaId        String
+  idea          Idea      @relation(fields: [ideaId], references: [id])
+  language      String    @default("en")
+  jsonOutline   Json
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("scripts")
+}
+
+model Caption {
+  id            String    @id @default(cuid())
+  ideaId        String
+  idea          Idea      @relation(fields: [ideaId], references: [id])
+  platform      Platform
+  variantsJson  Json
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("captions")
+}
+
+// Social Media Data
+model Hashtag {
+  id              String    @id @default(cuid())
+  term            String
+  platform        Platform
+  region          String?
+  volume          Int?
+  engagementRate  Float?
+  competition     CompetitionLevel?
+  bannedFlag      Boolean   @default(false)
+  sensitiveFlag   Boolean   @default(false)
+  trendVelocity   Float?
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([term, platform, region])
+  @@map("hashtags")
+}
+
+model AudioTrend {
+  id            String    @id @default(cuid())
+  platform      Platform
+  region        String?
+  name          String
+  trackId       String?
+  trendScore    Float?
+  velocity      Float?
+  metadataJson  Json?
+  updatedAt     DateTime  @updatedAt
+
+  @@map("audio_trends")
+}
+
+// Calendar and Scheduling
+model CalendarEvent {
+  id            String    @id @default(cuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  ideaId        String?
+  idea          Idea?     @relation(fields: [ideaId], references: [id])
+  platform      Platform
+  title         String
+  description   String?
+  datetime      DateTime
+  status        EventStatus @default(SCHEDULED)
+  reminderSent  Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("calendar_events")
+}
+
+model Post {
+  id              String    @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id])
+  ideaId          String?
+  idea            Idea?     @relation(fields: [ideaId], references: [id])
+  platform        Platform
+  publishedAt     DateTime?
+  status          PostStatus @default(DRAFT)
+  externalPostId  String?
+  errorLog        String?
+  metadata        Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("posts")
+}
+
+// Analytics and Insights
+model AnalyticsSnapshot {
+  id            String    @id @default(cuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  platform      Platform
+  jsonMetrics   Json
+  periodStart   DateTime
+  periodEnd     DateTime
+  createdAt     DateTime  @default(now())
+
+  @@map("analytics_snapshots")
+}
+
+model Competitor {
+  id            String    @id @default(cuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  platform      Platform
+  handle        String
+  metadataJson  Json?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([organizationId, platform, handle])
+  @@map("competitors")
+}
+
+// Collaboration and Communication
+model Comment {
+  id            String    @id @default(cuid())
+  resourceType  ResourceType
+  resourceId    String
+  userId        String
+  user          User      @relation(fields: [userId], references: [id])
+  body          String
+  parentId      String?
+  parent        Comment?  @relation("CommentReplies", fields: [parentId], references: [id])
+  replies       Comment[] @relation("CommentReplies")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("comments")
+}
+
+// Asset Management
+model Asset {
+  id            String    @id @default(cuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  type          AssetType
+  storageUri    String
+  filename      String
+  mimeType      String?
+  size          Int?
+  version       Int       @default(1)
+  metadataJson  Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("assets")
+}
+
+model BrandKit {
+  id            String    @id @default(cuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  palettesJson  Json?
+  fontsJson     Json?
+  logosJson     Json?
+  templatesJson Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("brand_kits")
+}
+
+// Integrations and Connections
+model Connection {
+  id            String    @id @default(cuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  userId        String
+  user          User      @relation(fields: [userId], references: [id])
+  provider      Provider
+  scopes        String[]
+  oauthTokens   Json?
+  isActive      Boolean   @default(true)
+  lastSyncAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([organizationId, provider])
+  @@map("connections")
+}
+
+// Security and Audit
+model AuditLog {
+  id            String    @id @default(cuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  userId        String
+  user          User      @relation(fields: [userId], references: [id])
+  action        String
+  target        String?
+  metadataJson  Json?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime  @default(now())
+
+  @@map("audit_logs")
+}
+
+// Enums
+enum UserRole {
+  OWNER
+  ADMIN
+  CREATOR
+  EDITOR
+  ANALYST
+  GUEST
+}
+
+enum PlanType {
+  FREE
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum Platform {
+  YOUTUBE
+  INSTAGRAM
+  TIKTOK
+  TWITTER
+  FACEBOOK
+  LINKEDIN
+  TWITCH
+  PINTEREST
+  SNAPCHAT
+}
+
+enum IdeaStatus {
+  BACKLOG
+  DRAFTING
+  REVIEW
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CompetitionLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum EventStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PostStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  DELETED
+}
+
+enum ResourceType {
+  IDEA
+  SCRIPT
+  CAPTION
+  ASSET
+  BRAND_KIT
+}
+
+enum AssetType {
+  IMAGE
+  VIDEO
+  AUDIO
+  DOCUMENT
+  TEMPLATE
+  LOGO
+  THUMBNAIL
+}
+
+enum Provider {
+  GOOGLE
+  FACEBOOK
+  INSTAGRAM
+  TIKTOK
+  TWITTER
+  YOUTUBE
+  NOTION
+  CANVA
+  SLACK
+  DROPBOX
+  GOOGLE_DRIVE
+}
